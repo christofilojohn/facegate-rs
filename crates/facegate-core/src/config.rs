@@ -16,6 +16,21 @@ pub struct Config {
     pub verify: VerifyConfig,
     #[serde(default)]
     pub quality: QualityConfig,
+    #[serde(default)]
+    pub regression: RegressionConfig,
+}
+
+/// Settings for `facegate report --compare`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegressionConfig {
+    /// Largest tolerated absolute increase in FNMR at FMR = 1e-3.
+    pub tolerance: f64,
+}
+
+impl Default for RegressionConfig {
+    fn default() -> Self {
+        Self { tolerance: 0.005 }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,10 +61,27 @@ impl Default for RuntimeConfig {
     }
 }
 
+/// Which detected face the pipeline verifies when there are several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FaceSelection {
+    /// Largest box by area: the person closest to the camera.
+    Largest,
+    /// Box centre nearest the image centre. LFW crops are centred on the
+    /// labelled subject, so this is the rule its protocol implies.
+    Center,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetectConfig {
     pub score_threshold: f32,
     pub nms_iou_threshold: f32,
+    #[serde(default = "default_selection")]
+    pub face_selection: FaceSelection,
+}
+
+fn default_selection() -> FaceSelection {
+    FaceSelection::Largest
 }
 
 impl Default for DetectConfig {
@@ -57,6 +89,7 @@ impl Default for DetectConfig {
         Self {
             score_threshold: 0.6,
             nms_iou_threshold: 0.3,
+            face_selection: FaceSelection::Largest,
         }
     }
 }
@@ -69,7 +102,7 @@ pub struct VerifyConfig {
 
 impl Default for VerifyConfig {
     fn default() -> Self {
-        Self { threshold: 0.25 }
+        Self { threshold: 0.2014 }
     }
 }
 

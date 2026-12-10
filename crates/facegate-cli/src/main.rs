@@ -1,12 +1,17 @@
 //! `facegate verify | eval | bench | report`
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use facegate_core::pipeline::load_rgb;
 use facegate_core::{Config, Decision, Engine};
+
+mod bench;
+mod eval;
+mod report;
+mod util;
 
 #[derive(Parser)]
 #[command(
@@ -32,6 +37,12 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Run an evaluation protocol and write the JSON report and plots.
+    Eval(eval::EvalArgs),
+    /// Measure per-stage latency, memory and model size.
+    Bench(bench::BenchArgs),
+    /// Summarise a report, or fail if it regresses against a baseline.
+    Report(report::ReportArgs),
 }
 
 fn main() -> ExitCode {
@@ -49,10 +60,13 @@ fn run() -> Result<ExitCode> {
     let cfg = Config::load(&cli.config)?;
     match cli.command {
         Command::Verify { a, b, json } => verify(&cfg, &a, &b, json),
+        Command::Eval(args) => eval::run(&cfg, &args),
+        Command::Bench(args) => bench::run(&cfg, &args),
+        Command::Report(args) => report::run(&cfg, &args),
     }
 }
 
-fn verify(cfg: &Config, a: &PathBuf, b: &PathBuf, json: bool) -> Result<ExitCode> {
+fn verify(cfg: &Config, a: &Path, b: &Path, json: bool) -> Result<ExitCode> {
     let mut engine = Engine::new(cfg)?;
     let outcome = engine.verify(&load_rgb(a)?, &load_rgb(b)?)?;
     if json {

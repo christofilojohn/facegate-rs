@@ -12,7 +12,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 use serde::{Deserialize, Serialize};
 
-use crate::config::{DetectConfig, RuntimeConfig};
+use crate::config::{DetectConfig, FaceSelection, RuntimeConfig};
 use crate::runtime;
 
 pub const INPUT_SIZE: u32 = 640;
@@ -187,9 +187,30 @@ impl Detector {
     }
 }
 
-/// The face the pipeline verifies: the largest box by area.
+/// The largest box by area.
 pub fn largest(dets: &[Detection]) -> Option<&Detection> {
     dets.iter().max_by(|a, b| a.area().total_cmp(&b.area()))
+}
+
+/// The box whose centre is nearest the centre of a `width` x `height` image.
+pub fn most_central(dets: &[Detection], width: u32, height: u32) -> Option<&Detection> {
+    let (cx, cy) = (width as f32 / 2.0, height as f32 / 2.0);
+    let dist =
+        |d: &Detection| (d.bbox[0] + d.bbox[2] / 2.0 - cx).hypot(d.bbox[1] + d.bbox[3] / 2.0 - cy);
+    dets.iter().min_by(|a, b| dist(a).total_cmp(&dist(b)))
+}
+
+/// The face the pipeline verifies, under the configured rule.
+pub fn select(
+    dets: &[Detection],
+    rule: FaceSelection,
+    width: u32,
+    height: u32,
+) -> Option<&Detection> {
+    match rule {
+        FaceSelection::Largest => largest(dets),
+        FaceSelection::Center => most_central(dets, width, height),
+    }
 }
 
 #[cfg(test)]
@@ -289,5 +310,18 @@ mod tests {
         ];
         assert_eq!(largest(&dets).unwrap().bbox[2], 30.0);
         assert!(largest(&[]).is_none());
+    }
+
+    #[test]
+    fn most_central_picks_by_distance_to_image_centre() {
+        // A big face in the corner and a smaller one in the middle of 250x250.
+        let dets = [
+            det(0.0, 0.0, 90.0, 90.0, 0.9),
+            det(100.0, 95.0, 60.0, 60.0, 0.8),
+        ];
+        assert_eq!(most_central(&dets, 250, 250).unwrap().bbox[2], 60.0);
+        let pick = |rule| select(&dets, rule, 250, 250).unwrap().bbox[2];
+        assert_eq!(pick(FaceSelection::Largest), 90.0);
+        assert_eq!(pick(FaceSelection::Center), 60.0);
     }
 }

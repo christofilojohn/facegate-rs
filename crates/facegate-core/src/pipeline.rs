@@ -1,5 +1,5 @@
 //! The end-to-end pipeline:
-//! detect -> largest face -> align -> quality gate -> embed -> cosine -> decision.
+//! detect -> select face -> align -> quality gate -> embed -> cosine -> decision.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -18,7 +18,7 @@ use crate::quality::{self, QualityReport};
 #[derive(Debug, Clone)]
 pub struct FaceAnalysis {
     pub detection: Detection,
-    /// Number of faces the detector found; the largest was used.
+    /// Number of faces the detector found; one was selected.
     pub n_faces: usize,
     pub aligned: RgbImage,
     pub quality: QualityReport,
@@ -83,7 +83,8 @@ impl Engine {
         let t = Instant::now();
         let dets = self.detector.detect(img)?;
         timings.detect = t.elapsed();
-        let Some(&detection) = detect::largest(&dets) else {
+        let rule = self.cfg.detect.face_selection;
+        let Some(&detection) = detect::select(&dets, rule, img.width(), img.height()) else {
             return Ok(None);
         };
 

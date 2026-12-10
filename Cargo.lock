@@ -498,6 +498,7 @@ dependencies = [
  "facegate-core",
  "facegate-eval",
  "image 0.25.10",
+ "libc",
  "memory-stats",
  "rayon",
  "serde",

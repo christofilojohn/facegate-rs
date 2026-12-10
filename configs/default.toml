@@ -14,11 +14,15 @@ execution_provider = "cpu"
 [detect]
 score_threshold = 0.6
 nms_iou_threshold = 0.3
+# Face to verify when several are found: "largest" (closest to the camera)
+# or "center" (nearest the image centre). `facegate eval --protocol lfw`
+# defaults to "center" because LFW crops are centred on the labelled subject.
+face_selection = "largest"
 
 [verify]
 # Cosine-similarity decision threshold: match iff score > threshold.
 # Mean of the 10 training-fold thresholds at FMR = 1e-3 (see README).
-threshold = 0.25
+threshold = 0.2014
 
 [quality]
 # Variance of the Laplacian on the aligned 112x112 grey crop.
@@ -35,3 +39,8 @@ min_iod_px = 30.0
 # Pose proxies from the five landmarks, in degrees.
 max_abs_yaw_deg = 30.0
 max_abs_roll_deg = 25.0
+
+[regression]
+# `facegate report --compare` fails when FNMR at FMR = 1e-3 rises by more
+# than this (absolute), overall or beyond a cohort's baseline CI band.
+tolerance = 0.005

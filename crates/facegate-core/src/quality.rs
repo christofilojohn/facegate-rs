@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 use crate::config::QualityConfig;
 use crate::detect::Landmarks;
 
-/// Assumed ratio of nose-tip depth (in front of the eye plane) to half the
-/// inter-pupillary distance. Used only to turn the nose offset into degrees.
-const NOSE_DEPTH_RATIO: f32 = 0.7;
+/// Assumed ratio of nose-tip depth (in front of the pupil plane) to half the
+/// inter-pupillary distance. Both are roughly 30 mm in adults, so 1.0. It is
+/// used only to express the nose offset in degrees; the proxy is monotonic
+/// in yaw but has not been calibrated against ground-truth pose.
+const NOSE_DEPTH_RATIO: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct QualityScores {
@@ -81,7 +83,7 @@ pub fn exposure_stats(grey: &[f32]) -> (f32, f32, f32) {
 /// offsets `+-e` in a plane and the nose tip a depth `d` in front of it:
 /// turning the head by `yaw` moves the projected nose by `d sin(yaw)` while
 /// the projected eye distance shrinks to `2 e cos(yaw)`, so
-/// `tan(yaw) = (e / d) * nose_offset / half_iod`.
+/// `tan(yaw) = (e / d) * nose_offset / half_iod`, with `d / e` assumed 1.
 pub fn pose_from_landmarks(lm: &Landmarks) -> (f32, f32, f32) {
     let (le, re, nose) = (lm[0], lm[1], lm[2]);
     let (dx, dy) = (re[0] - le[0], re[1] - le[1]);
@@ -155,13 +157,13 @@ pub fn gate(scores: &QualityScores, cfg: &QualityConfig) -> QualityReport {
     }
     if s.yaw_deg.abs() > cfg.max_abs_yaw_deg {
         reasons.push(format!(
-            "yaw {:.1} deg beyond +-{:.1}",
+            "excess yaw: {:.1} deg beyond +-{:.1}",
             s.yaw_deg, cfg.max_abs_yaw_deg
         ));
     }
     if s.roll_deg.abs() > cfg.max_abs_roll_deg {
         reasons.push(format!(
-            "roll {:.1} deg beyond +-{:.1}",
+            "excess roll: {:.1} deg beyond +-{:.1}",
             s.roll_deg, cfg.max_abs_roll_deg
         ));
     }
@@ -281,7 +283,7 @@ mod tests {
 
         // Shift the nose toward the right eye: positive yaw, beyond the limit.
         let mut yawed = ARCFACE_TEMPLATE;
-        yawed[2][0] += 10.0;
+        yawed[2][0] += 12.0;
         let (_, yaw, _) = pose_from_landmarks(&yawed);
         assert!(yaw > 30.0, "yaw {yaw}");
         let scores = QualityScores {
@@ -289,7 +291,7 @@ mod tests {
             ..measure(&textured(), &ARCFACE_TEMPLATE)
         };
         let report = gate(&scores, &QualityConfig::default());
-        assert!(report.reasons.iter().any(|r| r.starts_with("yaw")));
+        assert!(report.reasons.iter().any(|r| r.starts_with("excess yaw")));
     }
 
     #[test]

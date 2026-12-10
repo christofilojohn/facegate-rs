@@ -21,5 +21,6 @@ serde_json.workspace = true
 rayon.workspace = true
 image.workspace = true
 memory-stats.workspace = true
+libc = "0.2"
 facegate-core.workspace = true
 facegate-eval.workspace = true
