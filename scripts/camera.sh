@@ -46,7 +46,14 @@ case "${1:-}" in
   verify)
     [[ -f "$REF" ]] || { echo "no reference yet: run scripts/camera.sh enroll" >&2; exit 1; }
     take "$PROBE" "${2:-}"
-    [[ -x "$BIN" ]] || cargo build --release -p facegate-cli
+    [[ -f models/w600k_r50.onnx && -f models/face_detection_yunet_2023mar.onnx ]] ||
+      scripts/fetch.sh models
+    if [[ ! -x "$BIN" ]]; then
+      # rustup installs here without always adding it to PATH.
+      command -v cargo >/dev/null || PATH="$HOME/.cargo/bin:$PATH"
+      command -v cargo >/dev/null || { echo "cargo not found: install Rust from https://rustup.rs" >&2; exit 1; }
+      cargo build --release -p facegate-cli
+    fi
     "$BIN" verify "$REF" "$PROBE"
     ;;
   *)

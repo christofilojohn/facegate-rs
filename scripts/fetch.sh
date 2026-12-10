@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Download models and the LFW evaluation data. Nothing fetched here is committed.
+# `scripts/fetch.sh models` fetches only the two models (about 280 MB download).
 #
 #   models/face_detection_yunet_2023mar.onnx   YuNet detector (opencv_zoo, MIT)
 #   models/w600k_r50.onnx                      ArcFace R50 (InsightFace buffalo_l,
@@ -66,6 +67,8 @@ else
   rm -f models/buffalo_l.zip
   echo "verified models/w600k_r50.onnx"
 fi
+
+[[ "${1:-}" == "models" ]] && exit 0
 
 # The original UMass host is offline, so figshare (the mirror scikit-learn
 # uses) comes first and the Internet Archive copy of the original files is
