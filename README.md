@@ -14,11 +14,11 @@ This README is written as an experiment report. Every number comes from a run on
 |---|---|---|
 | Does the pipeline reproduce ArcFace R50 on LFW? | Yes: **99.85% ± 0.17%** accuracy, FNMR **0.27%** at FMR = 1e-3 | [§5.1](#51-overall) |
 | Does a classical quality gate lower FNMR at fixed FMR? | **No**, not on LFW: it rejects 22.0% of pairs and FNMR does not improve | [§5.3](#53-quality-gate-study) |
-| Is dynamic INT8 worth shipping? | **Not as built**: 4× smaller, same accuracy, but no faster than FP32 on one CPU thread (86 vs 82 ms), and CoreML cannot accelerate it | [§5.4](#54-fp32-vs-int8) |
-| Does hardware acceleration help? | Yes, by a lot: the embedder takes 82 ms on the CPU provider, 1.9 ms under CoreML, and 3.5 ms with CoreML restricted to CPU + GPU, at the same accuracy | [§5.5](#55-gpu-and-neural-engine) |
+| Is dynamic INT8 worth shipping? | **Not as built**: 4× smaller, same accuracy, but 17% slower than FP32 on one CPU thread (44 vs 38 ms), and CoreML cannot accelerate it | [§5.4](#54-fp32-vs-int8) |
+| Does hardware acceleration help? | Yes, by a lot: the embedder takes 38 ms on the CPU provider, 1.8 ms under CoreML, and 3.5 ms with CoreML restricted to CPU + GPU, at the same accuracy | [§5.5](#55-gpu-and-neural-engine) |
 | Biggest accuracy lever found | Face *selection*, not the model: "largest face" costs 1.3 pp FNMR on LFW | [§5.1](#51-overall) |
 
-> **Correction, 2026-12-10.** Earlier versions of this report labelled some results "CPU" that were not. The `ort` crate's default device policy registers CoreML on macOS unless told otherwise, so every `cpu` run was in fact CoreML (the profiler showed the Neural Engine in use). The claims built on that were wrong: FP32 does not take 1.8 ms on one CPU thread, INT8 is not 31× slower than FP32 on the CPU, and the GPU is not slower than the CPU. The setting is fixed ([`runtime.rs`](crates/facegate-core/src/runtime.rs)), the main LFW evaluation and the `cpu` benchmarks have been re-run on the real CPU provider, and the tables below are relabelled. What has **not** been re-run is listed in [§7](#7-limitations).
+> **Correction, 2026-12-10.** Earlier versions of this report labelled some results "CPU" that were not. The `ort` crate's default device policy registers CoreML on macOS unless told otherwise, so every `cpu` run was in fact CoreML (the profiler showed the Neural Engine in use). The claims built on that were wrong: FP32 does not take 1.8 ms on one CPU thread, INT8 is not 31× slower than FP32 on the CPU, and the GPU is not slower than the CPU. The setting is fixed ([`runtime.rs`](crates/facegate-core/src/runtime.rs)), and every evaluation and benchmark in this report has been re-run since. The few things that were not re-measured are listed in [§7](#7-limitations).
 
 ## 1. Problem and constraints
 
@@ -28,13 +28,11 @@ The budgets below are **assumptions I set for this exercise**, not requirements 
 
 | Budget | Assumed target | CPU provider, 1 thread | CoreML |
 |---|---|---|---|
-| End-to-end latency per image, p95 | < 100 ms | **108.6 ms**, over budget | 7.0 ms |
-| Memory | < 500 MB | 338 MB steady state, 392 MB peak | 491 MB steady state; **1119 MB peak** while the model loads, over budget |
+| End-to-end latency per image, p95 | < 100 ms | 48.8 ms | 6.4 ms |
+| Memory | < 500 MB | 390 MB peak | 487 MB steady state; **1115 MB peak** while the model loads, over budget |
 | Model size on disk | as small as possible | 174.4 MB embedder + 0.2 MB detector | same |
 
-Measured with FP32 on an M4 Max ([§5.5](#55-gpu-and-neural-engine)). Neither configuration meets both budgets.
-
-A laptop-class M4 Max is not a phone. The latency headroom here should not be read as a mobile result (see [§7](#7-limitations)).
+Measured with FP32 on an M4 Max ([§5.5](#55-gpu-and-neural-engine)). The CPU provider meets both budgets; CoreML is 7× faster end to end but exceeds the memory budget while loading.
 
 ## 2. System
 
@@ -122,7 +120,7 @@ FP32 on the ONNX Runtime CPU provider. Source: [`results/eval_fp32_2026-12-10.js
 
 ![ROC](results/plots/roc_compare.png)
 
-**A finding that changed the method.** The plan said "pick the largest face". With that rule the same model (run under CoreML, before the correction above) scores **99.20% ± 0.18%** and FNMR@FMR=1e-3 is **1.57%** (47/3000, CI 1.17–2.03%; [`eval_fp32-largest`](results/eval_fp32-largest_2026-12-10.json)). Inspecting the 47 false non-matches showed that in 39 of them the selected box sat more than 40 px from the centre of the 250-px image: a bystander, not the labelled subject. 1,739 of the 7,701 images contain more than one detected face. LFW crops are centred on the subject, so the protocol's implied rule is "the centre-most face", and switching to it removed 39 of the 47 errors.
+**A finding that changed the method.** The plan said "pick the largest face". With that rule the same model scores **99.20% ± 0.18%** and FNMR@FMR=1e-3 is **1.57%** (47/3000, CI 1.17–2.03%; [`eval_fp32-largest`](results/eval_fp32-largest_2026-12-10.json)). Inspecting the 47 false non-matches showed that in 39 of them the selected box sat more than 40 px from the centre of the 250-px image: a bystander, not the labelled subject. 1,739 of the 7,701 images contain more than one detected face. LFW crops are centred on the subject, so the protocol's implied rule is "the centre-most face", and switching to it removed 39 of the 47 errors.
 
 **Decision:** keep `largest` as the deployment default (one cooperative user close to the camera) but evaluate LFW with `center`. The general lesson is that face selection was worth 1.3 pp of FNMR here, more than anything else measured in this report.
 
@@ -165,7 +163,7 @@ Rejection rate: **888 of 7,701 images (11.5%)** and **1,318 of 6,000 pairs (22.0
 
 **Conclusion.** The hypothesis is **not supported on LFW**. The gate discards 590 genuine pairs and removes none of the errors; FNMR is marginally *worse* at both operating points because the same errors are divided by fewer pairs.
 
-One caution from the ablation (run under CoreML, before the correction): under the `largest` selection rule the same gate appeared to work, cutting FNMR@FMR=1e-3 from 1.57% to 0.84% (reduction 0.73 pp, CI 0.39–1.07). That gain was the gate incidentally filtering bystander faces, which tend to be small, blurred or in profile. It was hiding a selection bug rather than improving capture quality.
+One caution from the ablation: under the `largest` selection rule the same gate appeared to work, cutting FNMR@FMR=1e-3 from 1.57% to 0.88% (reduction 0.69 pp, CI 0.37–1.03). That gain was the gate incidentally filtering bystander faces, which tend to be small, blurred or in profile. It was hiding a selection bug rather than improving capture quality.
 
 **Decision.** Do not enable the gate as a rejection step on the strength of this data. Keep it as instrumentation (the cohort table depends on it). The hypothesis deserves a retest on data that actually contains bad captures; LFW is press photography and ArcFace R50 is at its ceiling there.
 
@@ -176,28 +174,26 @@ One caution from the ablation (run under CoreML, before the correction): under t
 | | FP32 | INT8 (dynamic) |
 |---|---:|---:|
 | Embedder size on disk | 174.4 MB | **43.8 MB** (3.98× smaller) |
-| Embed latency p50 / p95, CPU provider, 1 thread | 82.08 / 85.30 ms | 85.83 / 87.90 ms |
-| Embed latency p50 / p95, CPU provider, 4 threads | 77.87 / 96.79 ms | 22.16 / 56.71 ms |
-| Embed latency p50 / p95, CoreML | **1.90 / 2.07 ms** | 57.89 / 61.30 ms |
-| Embed latency p50 / p95, CoreML restricted to CPU + GPU | **3.47 / 3.96 ms** | 55.86 / 59.73 ms |
-| Whole pipeline p50 / p95, CPU provider, 1 thread | 104.21 / 108.63 ms | 103.89 / 106.96 ms |
-| Peak resident memory, CPU provider | 392 MB | **185 MB** |
-| Peak resident memory, CoreML | 1119 MB | **267 MB** |
+| Embed latency p50 / p95, CPU provider, 1 thread | **37.92 / 38.53 ms** | 44.22 / 44.52 ms |
+| Embed latency p50 / p95, CPU provider, 4 threads | **20.32 / 20.48 ms** | 21.60 / 21.82 ms |
+| Embed latency p50 / p95, CoreML | **1.82 / 1.85 ms** | 57.98 / 58.53 ms |
+| Embed latency p50 / p95, CoreML restricted to CPU + GPU | **3.45 / 3.57 ms** | 53.95 / 55.50 ms |
+| Whole pipeline p50 / p95, CPU provider, 1 thread | **47.84 / 48.82 ms** | 54.13 / 54.46 ms |
+| Peak resident memory, CPU provider | 390 MB | **186 MB** |
+| Peak resident memory, CoreML | 1115 MB | **252 MB** |
 | LFW accuracy | 99.85% ± 0.17% | 99.85% ± 0.17% |
 | FNMR @ FMR = 1e-3 | 0.27% (8/3000), CI 0.10–0.47% | 0.27% (8/3000), CI 0.10–0.47% |
-| Realised FMR at that point | 0.10% (3/3000) | 0.13% (4/3000) |
+| Realised FMR at that point | 0.10% (3/3000) | 0.10% (3/3000) |
 
-Per-stage latency of the FP32 pipeline on the CPU provider (1 thread), p50 / p95: detect 21.68 / 22.54 ms, align 0.339 / 0.382 ms, quality 0.067 / 0.071 ms, embed 82.08 / 85.30 ms. The embedder is 79% of the pipeline.
-
-**How far to trust the CPU-provider timings.** They come from one run made on battery power. The align and quality stages are plain Rust and do not depend on the provider, yet they measured about twice their usual time during the CPU-provider runs (0.34 ms against 0.15 ms). So the CPU-provider figures may be inflated by up to about 2×, and the 4-thread rows are visibly noisy (p95 far from p50). The ordering of the rows is safe; the exact ratios are not. [`results/criterion_2026-12-10.txt`](results/criterion_2026-12-10.txt) was recorded before the correction, so its "embed" figures are CoreML ones.
+Per-stage latency of the FP32 pipeline on the CPU provider (1 thread), p50 / p95: detect 9.74 / 9.92 ms, align 0.151 / 0.162 ms, quality 0.030 / 0.032 ms, embed 37.92 / 38.53 ms. The embedder is 79% of the pipeline. Criterion agrees with these medians ([`results/criterion_2026-12-10.txt`](results/criterion_2026-12-10.txt)).
 
 **Reading.**
-- **Accuracy:** no measurable loss. Both models make eight errors in 3,000 genuine pairs; INT8 has one extra false match in 3,000. (The INT8 evaluation predates the correction: its integer convolutions ran on the CPU provider either way, but any float ops CoreML accepted ran there.)
-- **Size and memory:** INT8 is 4× smaller on disk and roughly halves peak memory on either provider.
-- **Latency on the CPU provider:** on one thread INT8 is no faster than FP32 (86 vs 82 ms). Dynamic quantization turns each convolution into `ConvInteger` plus a run-time quantize step, which gives back what the 8-bit arithmetic saves. With four threads INT8 was faster at the median (22 vs 78 ms) but that run is too noisy to rely on.
-- **Latency with CoreML:** FP32 drops to 1.9 ms; INT8 stays near 57 ms on every CoreML configuration, consistent with CoreML not taking the integer ops and leaving them on the CPU provider.
+- **Accuracy:** no measurable loss. Both models make eight errors in 3,000 genuine pairs and three false matches in 3,000 impostor pairs.
+- **Size and memory:** INT8 is 4× smaller on disk and roughly halves peak memory on the CPU provider.
+- **Latency on the CPU provider:** INT8 is 17% slower than FP32 on one thread and 6% slower on four. Dynamic quantization turns each convolution into `ConvInteger` plus a run-time quantize step, which costs more than the 8-bit arithmetic saves on this CPU.
+- **Latency with CoreML:** FP32 drops to 1.8 ms. INT8 gets *slower* than on the CPU provider (58 vs 44 ms), consistent with CoreML not taking the integer ops and the graph being split between providers.
 
-**Decision.** Ship FP32 wherever CoreML (or another accelerator) is available: it is about 30× faster than dynamic INT8 there. Dynamic INT8 only makes sense when download size or memory is the binding constraint and the device has no accelerator for float convolutions. The right next experiment is **static (QDQ) quantization with a calibration set**, which produces `QLinearConv` ops that mobile runtimes and NPUs accelerate.
+**Decision.** Ship FP32. Dynamic INT8 is slower everywhere measured here and about 30× slower where CoreML is available; it only makes sense when download size or memory is the binding constraint. The right next experiment is **static (QDQ) quantization with a calibration set**, which produces `QLinearConv` ops that mobile runtimes and NPUs accelerate.
 
 ### 5.5 GPU and Neural Engine
 
@@ -214,20 +210,18 @@ FP32 pipeline, 1 intra-op thread, 300 runs, p50 / p95 in ms. Sources: [`results/
 
 | Provider | Detect | Embed | Whole pipeline | RSS after runs | Peak RSS |
 |---|---:|---:|---:|---:|---:|
-| `cpu` | 21.68 / 22.54 | 82.08 / 85.30 | 104.21 / 108.63 | 338 MB | 392 MB |
-| `coreml` | 4.42 / 4.91 | **1.90 / 2.07** | **6.54 / 7.03** | 491 MB | 1119 MB |
-| `gpu` | 4.33 / 4.95 | 3.47 / 3.96 | 8.16 / 8.65 | 876 MB | 903 MB |
-| `ane` | 7.86 / 8.23 | 11.16 / 11.57 | 19.20 / 19.98 | 635 MB | 635 MB |
-
-The `cpu` row carries the caveat in [§5.4](#54-fp32-vs-int8): it may be inflated by up to about 2×.
+| `cpu` | 9.74 / 9.92 | 37.92 / 38.53 | 47.84 / 48.82 | 390 MB | 390 MB |
+| `coreml` | 4.37 / 4.40 | **1.82 / 1.85** | **6.36 / 6.43** | 487 MB | 1115 MB |
+| `gpu` | 4.11 / 4.19 | 3.45 / 3.57 | 7.73 / 7.88 | 872 MB | 896 MB |
+| `ane` | 7.91 / 8.10 | 11.02 / 11.14 | 19.11 / 19.36 | 632 MB | 632 MB |
 
 Accuracy is the same on every provider measured: the full LFW protocol gives **99.85% ± 0.17%** and FNMR@FMR=1e-3 of 0.27% (8/3000) on the CPU provider and with `--ep gpu`, and the GPU run passes the regression gate against the CPU baseline ([`eval_fp32-gpu`](results/eval_fp32-gpu_2026-12-10.json)). The embeddings are not bit-identical between providers. Measured before the correction, between CoreML defaults and the GPU configuration: cosine of the two embeddings of the same image had median 0.99976 and minimum 0.963 over the 7,701 images. The FMR = 1e-3 threshold is 0.2004 on the CPU provider and on the GPU, and was 0.2014 under CoreML defaults. A threshold should be re-derived for the provider it will run on.
 
 **Reading.**
-- **CoreML is the big win.** With its defaults the embedder is about 40× faster than the CPU provider and the detector about 5×. Even allowing for the 2× uncertainty on the CPU row, the gap is more than an order of magnitude.
+- **CoreML is the big win.** With its defaults the embedder is 21× faster than the CPU provider and the detector 2.2× faster; the whole pipeline goes from 48 ms to 6.4 ms.
 - **The Neural Engine is in use under CoreML defaults.** A profile of a `coreml` run shows time inside the Neural Engine runtime (`ANERuntimeEngine`). I did not measure which share of the model runs there.
-- **Restricting CoreML costs speed.** `gpu` (CPU + GPU only) is 1.8× slower on the embedder than the defaults and uses about 390 MB more resident memory. `ane` (MLProgram format, CPU + Neural Engine) is the slowest CoreML option at 11.2 ms, so the model format matters as much as the compute units; I did not isolate the two.
-- **Memory is the price.** CoreML defaults peak at 1.1 GB while the session is built, against 392 MB on the CPU provider.
+- **Restricting CoreML costs speed.** `gpu` (CPU + GPU only) is 1.9× slower on the embedder than the defaults and uses about 385 MB more resident memory. `ane` (MLProgram format, CPU + Neural Engine) is the slowest CoreML option at 11.0 ms, so the model format matters as much as the compute units; I did not isolate the two.
+- **Memory is the price.** CoreML defaults peak at 1.1 GB while the session is built, against 390 MB on the CPU provider.
 - **What is and is not verified.** A failed CoreML registration is a hard error, so a CoreML run is never silently the CPU provider, and `cpu` now disables automatic device selection, confirmed by profiling (CPU kernels only, no CoreML frames). Per-op device placement under CoreML is CoreML's decision and I did not observe it directly.
 
 **Decision.** The config default stays `cpu`, because it means the same thing on every platform. On Apple hardware use `coreml`: the live app ([§8](#8-reproduce)) does so by default. The peak-memory cost needs measuring on the target device.
@@ -252,9 +246,9 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs fmt, clippy and
 1. **Presentation-attack detection.** Nothing here distinguishes a live face from a photo or a screen. It is the largest gap between this and a deployable verifier, and it needs its own evaluation (APCER/BPCER on a PAD dataset), not LFW.
 2. **A harder, more representative benchmark.** LFW is saturated: eight errors cannot rank cohorts or test the quality gate. Next would be IJB-C or a capture set with real blur, low light and pose, where FMR = 1e-4 and below is resolvable and the gate hypothesis can be retested fairly.
 3. **Static INT8 quantization** with calibration, then FP16, measured on the same harness. The regression gate already answers "did accuracy move?".
-4. **Mobile NPU deployment.** CoreML defaults already use the Neural Engine on the laptop, but the MLProgram + Neural Engine configuration is six times slower ([§5.5](#55-gpu-and-neural-engine)); find out why (static shapes, PReLU, FP16 conversion), then run the detector and embedder through CoreML on an iPhone and NNAPI/QNN on Android, and measure latency, memory and thermal behaviour on device. The laptop numbers here set expectations, not budgets.
+4. **Mobile NPU deployment.** CoreML defaults already use the Neural Engine on the laptop, but the MLProgram + Neural Engine configuration is six times slower than those defaults ([§5.5](#55-gpu-and-neural-engine)); find out why (static shapes, PReLU, FP16 conversion), then run the detector and embedder through CoreML on an iPhone and NNAPI/QNN on Android, and measure latency, memory and thermal behaviour on device. The laptop numbers here set expectations, not budgets.
 5. **Margin-loss fine-tuning.** If target-domain data shows a cohort gap, fine-tune with ArcFace/CosFace loss on in-domain identities and use the cohort table to confirm the gap closes without regressing the others.
-6. **Detector cost.** Under CoreML, detection is 68% of FP32 pipeline time, at a fixed 640×640 input. A smaller input or tracking between frames is the cheapest latency win.
+6. **Detector cost.** Under CoreML, detection is 69% of FP32 pipeline time, at a fixed 640×640 input. A smaller input or tracking between frames is the cheapest latency win.
 
 ## 7. Limitations
 
@@ -262,8 +256,8 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs fmt, clippy and
 - **FMR resolution.** 3,000 impostor pairs cannot support claims below FMR ≈ 1e-3. Real systems operate at 1e-5 to 1e-6.
 - **Face selection is dataset-specific.** `center` is right for LFW by construction; it is not a general answer.
 - **Quality proxies are uncalibrated.** The yaw value is a landmark-geometry proxy; sharpness is measured after resampling to 112×112, so it mixes focus with face size.
-- **Benchmarks are one laptop.** M4 Max, batch size 1, no thermal or battery measurement, 300 iterations. The CPU-provider timings were taken on battery and may be inflated by up to about 2× ([§5.4](#54-fp32-vs-int8)).
-- **Not re-run since the correction.** The `largest` ablation, the INT8 and GPU evaluations, the criterion file and the CI fixture's embeddings were produced while `cpu` still meant CoreML. The accuracy conclusions they support did not move in the one evaluation that was re-run (same 8 errors in 3,000), but they have not been re-measured on the CPU provider.
+- **Benchmarks are one laptop.** M4 Max on mains power, batch size 1, no thermal or battery measurement, 300 iterations.
+- **Not re-measured since the correction.** The CI fixture's embeddings, the frozen threshold 0.2014 in the config, the cross-provider cosine comparison in [§5.5](#55-gpu-and-neural-engine) and the manual inspection of the 47 `largest` errors (39 bystanders) all date from when `cpu` still meant CoreML. The re-run `largest` evaluation has the same 47 errors in 3,000.
 - **Non-commercial weights.** The embedder cannot be shipped in a product.
 - **Not a production biometric system.** No anti-spoofing, no template protection, no enrolment flow, no security review.
 
