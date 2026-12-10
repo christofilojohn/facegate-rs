@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use anyhow::{anyhow, Context, Result};
 use ort::environment::Environment;
-use ort::session::builder::GraphOptimizationLevel;
+use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
 use ort::session::Session;
 
 use crate::config::{ExecutionProvider, RuntimeConfig};
@@ -23,6 +23,37 @@ fn environment() -> Result<&'static Environment> {
     Ok(ENV.get_or_init(|| env))
 }
 
+/// Register CoreML restricted to the compute units the provider names.
+/// Registration failure is an error rather than a silent CPU fallback, so a
+/// "gpu" run can never quietly be a CPU run. CoreML itself still places any
+/// op the chosen device does not support on the CPU.
+#[cfg(target_vendor = "apple")]
+fn with_coreml(builder: SessionBuilder, ep: ExecutionProvider) -> Result<SessionBuilder> {
+    use ort::ep::coreml::{ComputeUnits, ModelFormat};
+    use ort::ep::CoreML;
+
+    let coreml = match ep {
+        ExecutionProvider::Gpu => CoreML::default()
+            .with_model_format(ModelFormat::MLProgram)
+            .with_compute_units(ComputeUnits::CPUAndGPU),
+        ExecutionProvider::Ane => CoreML::default()
+            .with_model_format(ModelFormat::MLProgram)
+            .with_compute_units(ComputeUnits::CPUAndNeuralEngine),
+        _ => CoreML::default(),
+    };
+    builder
+        .with_execution_providers([coreml.build().error_on_failure()])
+        .map_err(|e| anyhow!("registering CoreML execution provider: {e}"))
+}
+
+#[cfg(not(target_vendor = "apple"))]
+fn with_coreml(_builder: SessionBuilder, ep: ExecutionProvider) -> Result<SessionBuilder> {
+    Err(anyhow!(
+        "execution_provider = \"{}\" uses CoreML and is only available on Apple platforms",
+        ep.name()
+    ))
+}
+
 /// Build a session for `model` with the configured threads and execution provider.
 pub fn session(model: &Path, rt: &RuntimeConfig) -> Result<Session> {
     if !model.exists() {
@@ -31,25 +62,17 @@ pub fn session(model: &Path, rt: &RuntimeConfig) -> Result<Session> {
             model.display()
         ));
     }
-    let mut builder = Session::builder(environment()?)
+    let builder = Session::builder(environment()?)
         .map_err(|e| anyhow!("session builder: {e}"))?
         .with_optimization_level(GraphOptimizationLevel::All)
         .map_err(|e| anyhow!("optimization level: {e}"))?
         .with_intra_threads(rt.intra_threads.max(1))
         .map_err(|e| anyhow!("intra threads: {e}"))?;
-
-    if rt.execution_provider == ExecutionProvider::Coreml {
-        #[cfg(feature = "coreml")]
-        {
-            builder = builder
-                .with_execution_providers([ort::ep::CoreML::default().build().error_on_failure()])
-                .map_err(|e| anyhow!("registering CoreML execution provider: {e}"))?;
-        }
-        #[cfg(not(feature = "coreml"))]
-        return Err(anyhow!(
-            "execution_provider = \"coreml\" needs a build with `--features coreml`"
-        ));
-    }
+    let mut builder = if rt.execution_provider == ExecutionProvider::Cpu {
+        builder
+    } else {
+        with_coreml(builder, rt.execution_provider)?
+    };
 
     builder
         .commit_from_file(model)

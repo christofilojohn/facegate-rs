@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, ValueEnum};
-use facegate_core::config::FaceSelection;
+use facegate_core::config::{ExecutionProvider, FaceSelection};
 use facegate_core::detect::Detection;
 use facegate_core::pipeline::load_rgb;
 use facegate_core::quality::{self, QualityScores};
@@ -57,6 +57,10 @@ pub struct EvalArgs {
     /// default here; `largest` reproduces the deployment rule.
     #[arg(long, default_value = "center")]
     face_selection: String,
+    /// Execution provider for this run: `cpu`, `gpu`, `ane` or `coreml`
+    /// (default: the configured one). Non-CPU runs get `-<ep>` in their tag.
+    #[arg(long)]
+    ep: Option<ExecutionProvider>,
     /// Recompute embeddings even if a cache exists.
     #[arg(long)]
     no_cache: bool,
@@ -118,6 +122,13 @@ fn model_info(cfg: &Config, args: &EvalArgs) -> Result<(Config, ModelInfo)> {
         FaceSelection::Center => tag,
         FaceSelection::Largest => format!("{tag}-largest"),
     };
+    if let Some(ep) = args.ep {
+        cfg.runtime.execution_provider = ep;
+    }
+    let tag = match cfg.runtime.execution_provider {
+        ExecutionProvider::Cpu => tag,
+        ep => format!("{tag}-{}", ep.name()),
+    };
     let bytes = std::fs::metadata(&cfg.models.embedder)
         .with_context(|| {
             format!(
@@ -137,7 +148,12 @@ fn model_info(cfg: &Config, args: &EvalArgs) -> Result<(Config, ModelInfo)> {
 /// Run the pipeline over `paths` (relative to `root`) in parallel, with one
 /// engine per rayon worker thread (sessions are built once, not per task).
 fn compute_records(cfg: &Config, root: &Path, paths: &[String]) -> Result<Vec<ImageRecord>> {
-    let engines: Vec<Mutex<Engine>> = (0..rayon::current_num_threads())
+    // An accelerator is one shared device: more sessions add memory, not speed.
+    let n_engines = match cfg.runtime.execution_provider {
+        ExecutionProvider::Cpu => rayon::current_num_threads(),
+        _ => 2,
+    };
+    let engines: Vec<Mutex<Engine>> = (0..n_engines)
         .map(|_| Engine::new(cfg).map(Mutex::new))
         .collect::<Result<_>>()?;
     let done = AtomicUsize::new(0);
@@ -187,10 +203,10 @@ fn load_or_compute(
         eprintln!("cache {} is stale; recomputing", cache.display());
     }
     eprintln!(
-        "embedding {} images with {} ({} worker threads)",
+        "embedding {} images with {} on {}",
         paths.len(),
         model.file,
-        rayon::current_num_threads()
+        cfg.runtime.execution_provider.name()
     );
     let start = std::time::Instant::now();
     let records = compute_records(cfg, &args.data.join("lfw"), paths)?;

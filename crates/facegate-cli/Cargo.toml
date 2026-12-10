@@ -10,9 +10,6 @@ rust-version.workspace = true
 name = "facegate"
 path = "src/main.rs"
 
-[features]
-coreml = ["facegate-core/coreml"]
-
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true

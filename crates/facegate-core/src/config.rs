@@ -39,11 +39,49 @@ pub struct ModelPaths {
     pub embedder: PathBuf,
 }
 
+/// Where inference runs. Everything except `Cpu` goes through the CoreML
+/// execution provider and is available on Apple platforms only.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ExecutionProvider {
+    /// ONNX Runtime's CPU provider.
     Cpu,
+    /// CoreML on the GPU (Metal). Ops CoreML cannot place there run on CPU.
+    Gpu,
+    /// CoreML on the Neural Engine, with CPU fallback.
+    Ane,
+    /// CoreML choosing freely among CPU, GPU and Neural Engine.
     Coreml,
+}
+
+impl ExecutionProvider {
+    pub const NAMES: [&'static str; 4] = ["cpu", "gpu", "ane", "coreml"];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+            Self::Ane => "ane",
+            Self::Coreml => "coreml",
+        }
+    }
+}
+
+impl std::str::FromStr for ExecutionProvider {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "cpu" => Ok(Self::Cpu),
+            "gpu" => Ok(Self::Gpu),
+            "ane" => Ok(Self::Ane),
+            "coreml" => Ok(Self::Coreml),
+            other => Err(anyhow::anyhow!(
+                "unknown execution provider {other:?} (use one of {:?})",
+                Self::NAMES
+            )),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,5 +191,17 @@ mod tests {
         assert_eq!(cfg.runtime.intra_threads, 1);
         assert_eq!(cfg.runtime.execution_provider, ExecutionProvider::Cpu);
         assert!(cfg.quality.min_mean < cfg.quality.max_mean);
+    }
+
+    #[test]
+    fn execution_provider_names_round_trip() {
+        for name in ExecutionProvider::NAMES {
+            let ep: ExecutionProvider = name.parse().unwrap();
+            assert_eq!(ep.name(), name);
+            let toml = format!("intra_threads = 1\nexecution_provider = \"{name}\"");
+            let rt: RuntimeConfig = toml::from_str(&toml).unwrap();
+            assert_eq!(rt.execution_provider, ep);
+        }
+        assert!("cuda".parse::<ExecutionProvider>().is_err());
     }
 }

@@ -26,9 +26,9 @@ pub struct BenchArgs {
     /// Short model tag for the output, e.g. `fp32` or `int8`.
     #[arg(long, default_value = "fp32")]
     tag: String,
-    /// Execution provider: `cpu` or `coreml`.
+    /// Execution provider: `cpu`, `gpu`, `ane` or `coreml`.
     #[arg(long, default_value = "cpu")]
-    ep: String,
+    ep: ExecutionProvider,
     /// ONNX Runtime intra-op threads.
     #[arg(long, default_value_t = 1)]
     threads: usize,
@@ -116,11 +116,7 @@ pub fn run(cfg: &Config, args: &BenchArgs) -> Result<ExitCode> {
         cfg.models.embedder = p.clone();
     }
     cfg.runtime.intra_threads = args.threads;
-    cfg.runtime.execution_provider = match args.ep.as_str() {
-        "cpu" => ExecutionProvider::Cpu,
-        "coreml" => ExecutionProvider::Coreml,
-        other => bail!("unknown execution provider {other:?} (use cpu or coreml)"),
-    };
+    cfg.runtime.execution_provider = args.ep;
 
     let specs = data::load_lfw_pairs(&args.data.join("pairs.txt"))
         .context("loading LFW pairs; run scripts/fetch.sh")?;
@@ -160,7 +156,7 @@ pub fn run(cfg: &Config, args: &BenchArgs) -> Result<ExitCode> {
         embedder: cfg.models.embedder.display().to_string(),
         embedder_bytes: std::fs::metadata(&cfg.models.embedder)?.len(),
         detector_bytes: std::fs::metadata(&cfg.models.detector)?.len(),
-        execution_provider: args.ep.clone(),
+        execution_provider: args.ep.name().to_string(),
         intra_threads: args.threads,
         images: images.len(),
         iterations: total.len(),
@@ -177,7 +173,9 @@ pub fn run(cfg: &Config, args: &BenchArgs) -> Result<ExitCode> {
     let out = args.out.clone().unwrap_or_else(|| {
         PathBuf::from(format!(
             "results/bench_{}_{}_t{}.json",
-            args.tag, args.ep, args.threads
+            args.tag,
+            args.ep.name(),
+            args.threads
         ))
     });
     if let Some(dir) = out.parent() {

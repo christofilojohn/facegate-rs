@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-10",
+  "machine": "Apple M4 Max (macos aarch64)",
+  "tag": "int8",
+  "embedder": "models/w600k_r50_int8.onnx",
+  "embedder_bytes": 43788877,
+  "detector_bytes": 232589,
+  "execution_provider": "gpu",
+  "intra_threads": 1,
+  "images": 50,
+  "iterations": 300,
+  "detect": {
+    "p50_ms": 6.1335,
+    "p95_ms": 8.051041,
+    "mean_ms": 6.3419012366666685
+  },
+  "align": {
+    "p50_ms": 0.161834,
+    "p95_ms": 0.180083,
+    "mean_ms": 0.16206817999999998
+  },
+  "quality": {
+    "p50_ms": 0.030583000000000003,
+    "p95_ms": 0.035666,
+    "mean_ms": 0.031435430000000035
+  },
+  "embed": {
+    "p50_ms": 55.858917,
+    "p95_ms": 59.725666,
+    "mean_ms": 56.33947738333334
+  },
+  "total": {
+    "p50_ms": 62.195750000000004,
+    "p95_ms": 66.792083,
+    "mean_ms": 62.874882230000026
+  },
+  "rss_baseline_bytes": 20938752,
+  "rss_after_bytes": 288407552,
+  "rss_peak_bytes": 288407552
+}

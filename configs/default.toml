@@ -8,7 +8,8 @@ embedder = "models/w600k_r50.onnx"
 # ONNX Runtime intra-op threads per session. 1 models a single mobile core
 # and lets the evaluation harness parallelise across images instead.
 intra_threads = 1
-# "cpu" or "coreml" (coreml needs `--features coreml`).
+# "cpu", or on Apple platforms via CoreML: "gpu" (Metal), "ane" (Neural
+# Engine) or "coreml" (CoreML picks among CPU, GPU and Neural Engine).
 execution_provider = "cpu"
 
 [detect]

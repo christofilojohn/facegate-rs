@@ -6,10 +6,6 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-[features]
-# Register the CoreML execution provider (Apple platforms only).
-coreml = ["ort/coreml"]
-
 [dependencies]
 anyhow.workspace = true
 serde.workspace = true
@@ -19,6 +15,11 @@ imageproc.workspace = true
 nalgebra.workspace = true
 ndarray.workspace = true
 ort.workspace = true
+
+# On Apple platforms link an ONNX Runtime build with the CoreML execution
+# provider, which is how the pipeline reaches the GPU and Neural Engine.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+ort = { workspace = true, features = ["coreml"] }
 
 [dev-dependencies]
 criterion.workspace = true
