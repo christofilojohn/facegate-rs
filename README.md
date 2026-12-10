@@ -296,6 +296,16 @@ cargo run --release -p facegate-cli -- report --compare results/baseline.json --
 cargo run --release -p facegate-cli -- verify a.jpg b.jpg
 ```
 
+To try it with a webcam (macOS, needs ffmpeg): save a reference photo, then compare a fresh one against it. Photos stay in `data/camera/`, which is git-ignored.
+
+```bash
+scripts/camera.sh enroll
+```
+
+```bash
+scripts/camera.sh verify
+```
+
 `scripts/fetch.sh` verifies SHA-256 for every file; the LFW checksums are the ones scikit-learn pins. Report files are named by run date, so a rerun on another day writes new files next to the committed ones.
 
 ### Deviations from the original plan
