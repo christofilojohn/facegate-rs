@@ -1,0 +1,5 @@
+facegate-rs
+
+The MIT licence in LICENSE covers the source code only. The model weights and the LFW
+dataset downloaded by scripts/fetch.sh keep their own licences; in particular
+the InsightFace ArcFace weights are for non-commercial research use only.
