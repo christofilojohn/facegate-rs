@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/facegate-core", "crates/facegate-eval", "crates/facegate-cli"]
+members = ["crates/facegate-core", "crates/facegate-eval", "crates/facegate-cli", "crates/facegate-live"]
 
 [workspace.package]
 version = "0.1.0"

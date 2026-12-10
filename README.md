@@ -53,6 +53,7 @@ flowchart LR
 crates/facegate-core   detect, align, quality, embed, pipeline   (library)
 crates/facegate-eval   metrics, 10-fold protocol, calibration, slicing, plots, regression gate
 crates/facegate-cli    facegate verify | eval | bench | report
+crates/facegate-live   facegate-live: continuous camera verification in a small window
 benches/stages.rs      criterion per-stage benchmarks
 scripts/fetch.sh       checksum-verified model and LFW download
 tools/quantize.py      dynamic INT8 quantization
@@ -305,6 +306,14 @@ scripts/camera.sh enroll
 ```bash
 scripts/camera.sh verify
 ```
+
+For continuous verification there is a small desktop app (macOS for now, also needs ffmpeg). It shows the mirrored camera feed with the face box, the decision, the score against the threshold, the quality-gate reasons and per-frame latency. **Enroll this face** stores the reference; if `data/camera/reference.jpg` already exists it is loaded at start.
+
+```bash
+scripts/live.sh
+```
+
+A match needs both the current frame and the mean of the last 10 compared frames above the threshold, so the decision is slow to accept and rejects on the first frame that falls below. `scripts/live.sh --no-gui` prints one line per frame instead of opening a window, `--camera 1` picks another camera, and `--input clip.mp4` plays a video file in place of the camera. This is a demo of the pipeline, not an access-control system: there is no liveness or anti-spoofing check, so a photo of the enrolled person matches.
 
 `scripts/fetch.sh` verifies SHA-256 for every file; the LFW checksums are the ones scikit-learn pins. Report files are named by run date, so a rerun on another day writes new files next to the committed ones.
 
