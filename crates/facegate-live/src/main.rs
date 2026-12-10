@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, Context, Result};
 use clap::Parser;
 use eframe::egui;
+use facegate_core::config::ExecutionProvider;
 use facegate_core::{Config, Engine};
 
 use crate::app::{App, Shared};
@@ -40,6 +41,11 @@ struct Cli {
     /// Enroll the first usable face from the camera as the new reference
     #[arg(long)]
     enroll: bool,
+    /// Where the models run: cpu, gpu, ane or coreml. The default is coreml
+    /// on Apple platforms and the
+    /// config file's setting elsewhere.
+    #[arg(long)]
+    ep: Option<ExecutionProvider>,
     /// No window: print one line per frame
     #[arg(long)]
     no_gui: bool,
@@ -54,9 +60,18 @@ struct Cli {
     delay_ms: u64,
 }
 
+#[cfg(target_vendor = "apple")]
+const DEFAULT_EP: Option<ExecutionProvider> = Some(ExecutionProvider::Coreml);
+#[cfg(not(target_vendor = "apple"))]
+const DEFAULT_EP: Option<ExecutionProvider> = None;
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let cfg = Config::load(&cli.config)?;
+    let mut cfg = Config::load(&cli.config)?;
+    if let Some(ep) = cli.ep.or(DEFAULT_EP) {
+        cfg.runtime.execution_provider = ep;
+    }
+    eprintln!("models run on: {}", cfg.runtime.execution_provider.name());
     let engine = Engine::new(&cfg).context("loading models (run scripts/fetch.sh models)")?;
     let mut worker = Worker::new(engine, cli.reference.clone());
 

@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use anyhow::{anyhow, Context, Result};
 use ort::environment::Environment;
-use ort::session::builder::{GraphOptimizationLevel, SessionBuilder};
+use ort::session::builder::{AutoDevicePolicy, GraphOptimizationLevel, SessionBuilder};
 use ort::session::Session;
 
 use crate::config::{ExecutionProvider, RuntimeConfig};
@@ -68,6 +68,12 @@ pub fn session(model: &Path, rt: &RuntimeConfig) -> Result<Session> {
         .map_err(|e| anyhow!("optimization level: {e}"))?
         .with_intra_threads(rt.intra_threads.max(1))
         .map_err(|e| anyhow!("intra threads: {e}"))?;
+    // ort's default device policy is `MaxEfficiency`, which on macOS always
+    // registers CoreML. Turn that off so "cpu" means ONNX Runtime's own CPU
+    // provider and nothing is accelerated unless the config asks for it.
+    let builder = builder
+        .with_auto_device(AutoDevicePolicy::PreferCPU)
+        .map_err(|e| anyhow!("device policy: {e}"))?;
     let mut builder = if rt.execution_provider == ExecutionProvider::Cpu {
         builder
     } else {
