@@ -22,7 +22,7 @@ capture() { # <out>
   echo "Look at the camera..." >&2
   sleep 1
   # Skip the first frames so auto-exposure can settle.
-  ffmpeg -hide_banner -loglevel error -y -f avfoundation -framerate 30 \
+  ffmpeg -hide_banner -loglevel error -y -f avfoundation -pixel_format uyvy422 -framerate 30 \
     -i "${CAMERA}:none" -vf "select=gte(n\,20)" -frames:v 1 -q:v 2 "$1" || {
     echo "capture failed: allow camera access for your terminal in" >&2
     echo "System Settings > Privacy & Security > Camera, or try CAMERA=1" >&2
