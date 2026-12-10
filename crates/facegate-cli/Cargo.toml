@@ -1,0 +1,25 @@
+[package]
+name = "facegate-cli"
+description = "facegate verify | eval | bench | report"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "facegate"
+path = "src/main.rs"
+
+[features]
+coreml = ["facegate-core/coreml"]
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+image.workspace = true
+memory-stats.workspace = true
+facegate-core.workspace = true
+facegate-eval.workspace = true

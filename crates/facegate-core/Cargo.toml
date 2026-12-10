@@ -1,0 +1,29 @@
+[package]
+name = "facegate-core"
+description = "Face detection, alignment, classical-CV quality gate, embedding and verification."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# Register the CoreML execution provider (Apple platforms only).
+coreml = ["ort/coreml"]
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+toml.workspace = true
+image.workspace = true
+imageproc.workspace = true
+nalgebra.workspace = true
+ndarray.workspace = true
+ort.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "stages"
+path = "../../benches/stages.rs"
+harness = false

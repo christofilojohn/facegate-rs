@@ -1,0 +1,8 @@
+/target
+/models
+/data
+/.venv
+/results/cache
+/results/latest.json
+*.part
+.DS_Store

@@ -1,0 +1,124 @@
+//! Configuration loaded from `configs/default.toml`.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Config {
+    pub models: ModelPaths,
+    #[serde(default)]
+    pub runtime: RuntimeConfig,
+    #[serde(default)]
+    pub detect: DetectConfig,
+    #[serde(default)]
+    pub verify: VerifyConfig,
+    #[serde(default)]
+    pub quality: QualityConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelPaths {
+    pub detector: PathBuf,
+    pub embedder: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExecutionProvider {
+    Cpu,
+    Coreml,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeConfig {
+    pub intra_threads: usize,
+    pub execution_provider: ExecutionProvider,
+}
+
+impl Default for RuntimeConfig {
+    fn default() -> Self {
+        Self {
+            intra_threads: 1,
+            execution_provider: ExecutionProvider::Cpu,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectConfig {
+    pub score_threshold: f32,
+    pub nms_iou_threshold: f32,
+}
+
+impl Default for DetectConfig {
+    fn default() -> Self {
+        Self {
+            score_threshold: 0.6,
+            nms_iou_threshold: 0.3,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerifyConfig {
+    /// Match iff cosine similarity is strictly greater than this.
+    pub threshold: f32,
+}
+
+impl Default for VerifyConfig {
+    fn default() -> Self {
+        Self { threshold: 0.25 }
+    }
+}
+
+/// Limits for the classical-CV quality gate. See `quality.rs` for definitions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QualityConfig {
+    pub min_sharpness: f32,
+    pub min_mean: f32,
+    pub max_mean: f32,
+    pub max_clipped_ratio: f32,
+    pub min_contrast: f32,
+    pub min_iod_px: f32,
+    pub max_abs_yaw_deg: f32,
+    pub max_abs_roll_deg: f32,
+}
+
+impl Default for QualityConfig {
+    fn default() -> Self {
+        Self {
+            min_sharpness: 60.0,
+            min_mean: 50.0,
+            max_mean: 205.0,
+            max_clipped_ratio: 0.20,
+            min_contrast: 25.0,
+            min_iod_px: 30.0,
+            max_abs_yaw_deg: 30.0,
+            max_abs_roll_deg: 25.0,
+        }
+    }
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("reading config {}", path.display()))?;
+        toml::from_str(&text).with_context(|| format!("parsing config {}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_file_parses() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/default.toml");
+        let cfg = Config::load(&path).unwrap();
+        assert_eq!(cfg.runtime.intra_threads, 1);
+        assert_eq!(cfg.runtime.execution_provider, ExecutionProvider::Cpu);
+        assert!(cfg.quality.min_mean < cfg.quality.max_mean);
+    }
+}

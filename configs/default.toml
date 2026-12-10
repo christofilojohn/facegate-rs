@@ -1,0 +1,37 @@
+# facegate default configuration. Paths are relative to the working directory.
+
+[models]
+detector = "models/face_detection_yunet_2023mar.onnx"
+embedder = "models/w600k_r50.onnx"
+
+[runtime]
+# ONNX Runtime intra-op threads per session. 1 models a single mobile core
+# and lets the evaluation harness parallelise across images instead.
+intra_threads = 1
+# "cpu" or "coreml" (coreml needs `--features coreml`).
+execution_provider = "cpu"
+
+[detect]
+score_threshold = 0.6
+nms_iou_threshold = 0.3
+
+[verify]
+# Cosine-similarity decision threshold: match iff score > threshold.
+# Mean of the 10 training-fold thresholds at FMR = 1e-3 (see README).
+threshold = 0.25
+
+[quality]
+# Variance of the Laplacian on the aligned 112x112 grey crop.
+min_sharpness = 60.0
+# Mean grey level (0-255) must lie in [min_mean, max_mean].
+min_mean = 50.0
+max_mean = 205.0
+# Share of pixels at <= 5 or >= 250.
+max_clipped_ratio = 0.20
+# Standard deviation of the grey crop.
+min_contrast = 25.0
+# Inter-ocular distance in source-image pixels.
+min_iod_px = 30.0
+# Pose proxies from the five landmarks, in degrees.
+max_abs_yaw_deg = 30.0
+max_abs_roll_deg = 25.0
