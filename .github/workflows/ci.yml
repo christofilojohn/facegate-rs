@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # plotters renders axis labels with system fonts.
+      - name: Install font libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev fonts-dejavu-core
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      # Tests that need models or LFW skip themselves; the fixture tests run.
+      - name: Test
+        run: cargo test --workspace
+
+  regression-gate:
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install font libraries
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev fonts-dejavu-core
+      - name: Build
+        run: cargo build --release -p facegate-cli
+      # 200 LFW pairs of precomputed embeddings; no model or dataset download.
+      - name: Evaluate fixture
+        run: ./target/release/facegate eval --protocol fixture --out current.json
+      - name: Compare with baseline
+        run: ./target/release/facegate report --compare fixtures/baseline.json --current current.json
+      - name: Gate must reject a degraded embedder
+        run: |
+          ./target/release/facegate eval --protocol fixture --degrade 0.06 --out degraded.json
+          if ./target/release/facegate report --compare fixtures/baseline.json --current degraded.json; then
+            echo "regression gate failed to catch degraded embeddings" >&2
+            exit 1
+          fi
