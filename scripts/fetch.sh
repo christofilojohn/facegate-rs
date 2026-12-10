@@ -67,9 +67,9 @@ else
   echo "verified models/w600k_r50.onnx"
 fi
 
-# The original UMass host is offline and figshare rejects scripted downloads,
-# so the Internet Archive copy of the original files is the fallback. The
-# checksum guarantees it is byte-identical to the file scikit-learn expects.
+# The original UMass host is offline, so figshare (the mirror scikit-learn
+# uses) comes first and the Internet Archive copy of the original files is
+# the fallback. The checksum guarantees either is the file scikit-learn expects.
 fetch data/pairs.txt "$PAIRS_SHA" \
   "https://ndownloader.figshare.com/files/5976006" \
   "http://web.archive.org/web/2id_/http://vis-www.cs.umass.edu/lfw/pairs.txt"

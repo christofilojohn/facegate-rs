@@ -1,0 +1,5 @@
+detect/yunet            time:   [4.2512 ms 4.2706 ms 4.2923 ms]
+align/umeyama+warp      time:   [142.98 µs 143.98 µs 145.04 µs]
+quality/gate            time:   [29.381 µs 29.514 µs 29.680 µs]
+embed/arcface_r50_fp32  time:   [1.8491 ms 1.8700 ms 1.8934 ms]
+embed/arcface_r50_int8  time:   [59.530 ms 59.832 ms 60.147 ms]

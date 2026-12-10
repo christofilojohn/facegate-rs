@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-10",
+  "machine": "Apple M4 Max (macos aarch64)",
+  "tag": "fp32",
+  "embedder": "models/w600k_r50.onnx",
+  "embedder_bytes": 174383860,
+  "detector_bytes": 232589,
+  "execution_provider": "coreml",
+  "intra_threads": 1,
+  "images": 50,
+  "iterations": 300,
+  "detect": {
+    "p50_ms": 4.421875,
+    "p95_ms": 4.905209,
+    "mean_ms": 4.497210463333336
+  },
+  "align": {
+    "p50_ms": 0.157333,
+    "p95_ms": 0.208042,
+    "mean_ms": 0.16454581999999987
+  },
+  "quality": {
+    "p50_ms": 0.031084000000000004,
+    "p95_ms": 0.036625000000000005,
+    "mean_ms": 0.03405638333333336
+  },
+  "embed": {
+    "p50_ms": 1.9020000000000001,
+    "p95_ms": 2.0687919999999997,
+    "mean_ms": 1.9296817666666652
+  },
+  "total": {
+    "p50_ms": 6.538541,
+    "p95_ms": 7.033668,
+    "mean_ms": 6.625494433333333
+  },
+  "rss_baseline_bytes": 20922368,
+  "rss_after_bytes": 490504192,
+  "rss_peak_bytes": 1118846976
+}
